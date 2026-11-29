@@ -46,8 +46,9 @@
                 <div class="input-row">
                     <input class="input" type="text" id="fkxUrl" placeholder="https://example.com/files/video.mp4.fkx" autocomplete="off" spellcheck="false">
                     <button class="btn btn-primary" id="startDownloadBtn" type="button">开始下载</button>
+                    <button class="btn btn-outline" id="shareFileBtn" type="button">分享文件</button>
                 </div>
-                <p class="hint">输入一个 <code>.fkx</code> 清单文件的完整 URL，点击「开始下载」后会在新标签页中开始解析与下载。</p>
+                <p class="hint">输入一个 <code>.fkx</code> 清单文件的完整 URL，点击「开始下载」后会在新标签页中开始解析与下载；点击「分享文件」会打开分享页，可直接复制链接发给别人。</p>
             </div>
 
             <div class="notice is-warning">
@@ -95,6 +96,7 @@
 (function() {
     var urlInput = document.getElementById('fkxUrl');
     var downloadBtn = document.getElementById('startDownloadBtn');
+    var shareBtn = document.getElementById('shareFileBtn');
 
     function getFkxUrl() {
         var val = urlInput.value.trim();
@@ -106,13 +108,22 @@
     }
 
     function updateButton() {
-        downloadBtn.disabled = !getFkxUrl();
+        var ready = !!getFkxUrl();
+        downloadBtn.disabled = !ready;
+        shareBtn.disabled = !ready;
     }
 
     downloadBtn.addEventListener('click', function() {
         var fkxUrl = getFkxUrl();
         if (fkxUrl) {
             window.open('index.html?fkx=' + encodeURIComponent(fkxUrl), '_blank');
+        }
+    });
+
+    shareBtn.addEventListener('click', function() {
+        var fkxUrl = getFkxUrl();
+        if (fkxUrl) {
+            window.open('../share?fkx=' + encodeURIComponent(fkxUrl), '_blank');
         }
     });
 
