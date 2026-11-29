@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>文档 — 文件分块下载</title>
-<meta name="description" content="文件分块下载文档，包含使用方式、环境要求、项目结构、文件格式说明、网页端工具和打包说明等">
+<meta name="description" content="文件分块下载文档，包含使用方式、文件分享、环境要求、项目结构、文件格式说明、网页端工具和打包说明等">
 <meta name="theme-color" content="#F4F4F4">
 <script>(function(){try{var t=localStorage.getItem('fkxz-theme');var d=window.matchMedia('(prefers-color-scheme: dark)').matches;if(t?t==='dark':d){document.documentElement.classList.add('dark');}}catch(e){}})();</script>
 <link rel="icon" href="favicon.png" type="image/png">
@@ -40,7 +40,7 @@
 <section class="page-header">
     <div class="container">
         <h1>文档</h1>
-        <p class="section-subtitle">从使用方式、环境要求到项目结构、组件说明、文件格式与打包指南的完整技术文档</p>
+        <p class="section-subtitle">从使用方式、文件分享到环境要求、项目结构、组件说明、文件格式与打包指南的完整技术文档</p>
     </div>
 </section>
 
@@ -109,7 +109,7 @@
             <div class="code-block">
 <pre><span class="cmd">python</span> <span class="path">main.py</span></pre>
             </div>
-            <p>启动后左侧边栏显示“文件分块”和“文件下载”两个功能入口，点击侧边栏按钮即可切换，无需开启多个窗口。两个功能在切换后保留原有状态，关闭主窗口时统一结束进行中的任务。</p>
+            <p>启动后左侧边栏显示“文件分块”和“文件下载”两个功能入口，点击侧边栏按钮即可切换，无需开启多个窗口。两个功能在切换后保留原有状态，关闭主窗口时统一结束进行中的任务。设置项与窗口位置等偏好保存在程序所在目录的 <code>settings.json</code>。</p>
         </div>
 
         <div class="usage-detail">
@@ -154,7 +154,106 @@
     </div>
 </section>
 
-<section class="section section-alt">
+<section class="section section-alt" id="share">
+    <div class="container">
+        <h2 class="section-title">文件分享</h2>
+        <p class="section-subtitle">分块、部署、分享、下载，四个环节走完即可把大文件交给对方</p>
+
+        <div class="steps is-4">
+            <div class="step">
+                <span class="step-num">1</span>
+                <h3>分块</h3>
+                <p>用 <code>wjfk.exe</code> 或聚合程序的分块页完成分块，得到 <code>{文件名}.fkx</code> 与全部 <code>{文件名}-N.fk</code>。</p>
+            </div>
+            <div class="step">
+                <span class="step-num">2</span>
+                <h3>部署</h3>
+                <p>把所有分片与清单文件上传到直链平台或静态托管，放在同一目录、保持文件名不变。</p>
+            </div>
+            <div class="step">
+                <span class="step-num">3</span>
+                <h3>分享</h3>
+                <p>取得 <code>.fkx</code> 清单的直链，直接发给对方，或用官网分享页生成一条可直接打开的链接。</p>
+            </div>
+            <div class="step">
+                <span class="step-num">4</span>
+                <h3>下载</h3>
+                <p>对方用桌面程序、在线体验或网页版下载，程序按清单拉取分片并合并还原。</p>
+            </div>
+        </div>
+
+        <h3>部署要点</h3>
+        <ul>
+            <li>任意直链平台或静态托管均可：对象存储、网盘直链、GitHub Pages、自有服务器、CloudFlare Pages 等，无需后端服务，也无需支持断点请求</li>
+            <li>全部分片与清单文件必须放在<strong>同一目录</strong>，文件名保持分块时的原样；只上传 <code>.fkx</code> 而不上传分片无法还原，分片缺失、改名或目录不一致都会导致解析失败</li>
+            <li>只接受可返回文件字节的直链；网盘分享页、需要登录或跳转的地址无法被程序读取</li>
+            <li>用网页版下载时，分片所在服务器需允许跨域访问（CORS），否则浏览器会拦截请求</li>
+        </ul>
+
+        <h3>分享地址</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>方式</th>
+                        <th>地址形式</th>
+                        <th>说明</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>直接发清单直链</td>
+                        <td><code>https://example.com/files/video.mp4.fkx</code></td>
+                        <td>最简方式，对方把链接粘贴到下载程序或在线体验页即可</td>
+                    </tr>
+                    <tr>
+                        <td>官网分享页</td>
+                        <td><code>https://fkxz.zhshh.cn/share?fkx=&lt;清单直链&gt;</code></td>
+                        <td>展示文件名、大小与下载入口；也可在页面中粘贴清单地址反向生成分享链接</td>
+                    </tr>
+                    <tr>
+                        <td>网页版地址</td>
+                        <td><code>https://fkxz.zhshh.cn/wjxz/?fkx=&lt;清单直链&gt;</code></td>
+                        <td>对方在浏览器内直接下载，限制较多，不支持并发下载</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="hint mt-12">直链中若含 <code>&amp;</code>、<code>?</code> 等字符，需先做 URL 编码再拼入参数。需要并发下载与完整性校验时，请让对方使用桌面程序或聚合程序。</p>
+
+        <h3>接收方下载方式</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>方式</th>
+                        <th>做法</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>下载 / 聚合程序</td>
+                        <td>把直链粘贴到「文件下载」的远程地址框（或聚合程序的下载页），点击「开始下载」；支持并发、断点续传与完整性校验</td>
+                    </tr>
+                    <tr>
+                        <td>官网在线体验</td>
+                        <td>打开<a href="wjxz/experience.html">在线体验页面</a>，粘贴直链后开始下载，全程在浏览器内完成</td>
+                    </tr>
+                    <tr>
+                        <td>分享的网页版</td>
+                        <td>打开 <code>.../index.html?fkx=&lt;直链&gt;</code> 形式的地址（自建 <code>web/</code> 部署同样适用），页面自动加载清单，点击下载即可保存</td>
+                    </tr>
+                    <tr>
+                        <td>官网分享页</td>
+                        <td>打开 <code>https://fkxz.zhshh.cn/share?fkx=&lt;直链&gt;</code>，页面展示文件名、大小等信息，并提供下载程序、在线下载入口</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<section class="section">
     <div class="container">
         <h2 class="section-title">项目结构</h2>
         <p class="section-subtitle">清晰的项目目录组织</p>
@@ -181,7 +280,7 @@
 ├── dev.html                   <span class="comment"># 文档页面</span>
 ├── favicon.png                <span class="comment"># 官网图标</span>
 ├── logo.png                   <span class="comment"># 官网大图（导航与首屏）</span>
-├── <span class="cmd">dist/</span>                      <span class="comment"># 打包产物（每个 zip 内是单个 exe）</span>
+├── <span class="cmd">dist/</span>                      <span class="comment"># 打包产物（zip 内含同名程序文件夹：exe 与 _internal/）</span>
 │   ├── wjfk.zip
 │   ├── wjfkxz.zip
 │   └── wjxz.zip
@@ -202,7 +301,7 @@
     </div>
 </section>
 
-<section class="section">
+<section class="section section-alt">
     <div class="container">
         <h2 class="section-title">组件说明</h2>
         <p class="section-subtitle">各核心组件的功能与特性</p>
@@ -244,7 +343,8 @@
                 <li><strong>校验方式</strong>四档可选，清单缺少对应校验值时自动降级；校验失败删除结果文件并提示</li>
                 <li><strong>失败重试</strong>：单个分片失败不影响其余分片，整轮结束后自动重试未完成的分片</li>
                 <li><strong>断点续传</strong>：分片保留在临时目录，重新下载按大小 + 校验值跳过完整分片，残缺分片用 <code>Range</code> 从断点续传；校验结果缓存后按大小与修改时间复用</li>
-                <li>合并成功后自动清理临时文件，可选完成后打开文件夹或关机</li>
+                <li>合并成功后默认自动清理临时分片目录，勾选「下载完成后保留分片」则保留，便于再次合并或重复使用（该开关会被记住，本地模式下禁用）</li>
+                <li>可选完成后打开文件夹或关机</li>
                 <li><strong>增强模式</strong>（默认启用）：使用 <code>curl_cffi</code> 模拟 Chrome 浏览器请求特征，兼容 Cloudflare 验证、防盗链等访问限制；未安装依赖时选项不可用，自动使用标准请求方式</li>
             </ul>
         </div>
@@ -289,7 +389,7 @@
     </div>
 </section>
 
-<section class="section section-alt">
+<section class="section">
     <div class="container">
         <h2 class="section-title">文件格式</h2>
         <p class="section-subtitle">了解 .fkx 清单与 .fk 分片的格式定义</p>
@@ -350,7 +450,7 @@
     </div>
 </section>
 
-<section class="section">
+<section class="section section-alt">
     <div class="container">
         <h2 class="section-title">网页端工具</h2>
         <p class="section-subtitle">无需安装，浏览器直接使用</p>
@@ -376,7 +476,7 @@
     </div>
 </section>
 
-<section class="section section-alt">
+<section class="section">
     <div class="container">
         <h2 class="section-title">PyInstaller 打包说明</h2>
         <p class="section-subtitle">如果你想自行从源码打包为 .exe 可执行程序</p>
@@ -438,6 +538,29 @@
             <li>文件下载程序需显式包含 <code>curl_cffi</code>，否则增强模式在打包后不可用</li>
             <li>打包产生的 <code>build/</code> 目录与 <code>.spec</code> 文件可手动删除</li>
         </ul>
+    </div>
+</section>
+
+<section class="section section-alt" id="about">
+    <div class="container">
+        <h2 class="section-title">反馈与许可</h2>
+        <p class="section-subtitle">问题反馈、项目入口、免责声明与开源许可证</p>
+
+        <h3>反馈</h3>
+        <p class="lead">问题与建议请提交至 <a href="https://github.com/zsh-cn/fkxz/issues" target="_blank" rel="noopener">GitHub Issues</a>，并附使用方式、版本号、系统或浏览器版本、复现步骤与相关截图。</p>
+
+        <h3>项目入口</h3>
+        <ul>
+            <li>主站：<a href="https://fkxz.zhshh.cn">https://fkxz.zhshh.cn</a></li>
+            <li>备用站：<a href="https://zsh-cn.github.io/fkxz/">https://zsh-cn.github.io/fkxz/</a></li>
+            <li>代码仓库：<a href="https://github.com/zsh-cn/fkxz" target="_blank" rel="noopener">https://github.com/zsh-cn/fkxz</a></li>
+        </ul>
+
+        <h3>免责声明</h3>
+        <p class="lead">本工具仅供学习、研究和个人合法用途。使用者应遵守所在国家或地区的法律法规及平台服务条款，不得用于违法、侵权或违反平台规定的活动。开发者不对使用者的不当使用承担责任。</p>
+
+        <h3>许可证</h3>
+        <p class="lead">本项目采用 <a href="https://github.com/zsh-cn/fkxz/blob/main/LICENSE" target="_blank" rel="noopener">Mozilla Public License Version 2.0（MPL-2.0）</a> 许可证。</p>
     </div>
 </section>
 
