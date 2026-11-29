@@ -41,6 +41,10 @@ EXCLUDE_MODULES = (
     "compression", "bz2", "lzma", "tarfile", "xml",
 )
 
+CURL_CFFI_REQUIRED_MODULES = ("concurrent",)
+
+ENHANCED_APPS = ("wjxz", "wjfkxz")
+
 OPTIMIZE_LEVEL = 2
 
 APP_ICONS = {
@@ -53,7 +57,13 @@ PRUNABLE_DIR_NAMES = {"msgs", "tzdata", "demos", "doc", "docs"}
 PRUNABLE_SUFFIXES = (".pdb", ".chm", ".lib", ".exp", ".map")
 
 
-def _common_args(name, icon, entry):
+def _excludes_for(name):
+    if name not in ENHANCED_APPS:
+        return list(EXCLUDE_MODULES)
+    return [m for m in EXCLUDE_MODULES if m not in CURL_CFFI_REQUIRED_MODULES]
+
+
+def _common_args(name, icon, entry, hidden_imports=()):
     cmd = [
         PYTHON_EXE, "-m", "PyInstaller",
         "--onedir",
@@ -68,8 +78,12 @@ def _common_args(name, icon, entry):
         "--add-data", f"icon{os.pathsep}icon",
         "--noupx",
     ]
-    for module in EXCLUDE_MODULES:
+    for module in _excludes_for(name):
         cmd += ["--exclude-module", module]
+    if name in ENHANCED_APPS and "curl_cffi" not in hidden_imports:
+        hidden_imports = tuple(hidden_imports) + ("curl_cffi",)
+    for module in hidden_imports:
+        cmd += ["--hidden-import", module]
     cmd.append(entry)
     return cmd
 
@@ -79,9 +93,7 @@ def build_wjfk():
 
 
 def build_wjxz():
-    cmd = _common_args("wjxz", "icon/wjxz.ico", "wjxz.py")
-    cmd[-1:-1] = ["--hidden-import", "curl_cffi"]
-    return cmd
+    return _common_args("wjxz", "icon/wjxz.ico", "wjxz.py")
 
 
 def build_wjfkxz():
@@ -216,6 +228,75 @@ def prune_all():
         src_dir = os.path.join(DIST_DIR, fname)
         if os.path.isdir(src_dir):
             prune_output(fname, src_dir)
+
+
+ENHANCED_REQUIRED_MODULES = ("curl_cffi", "curl_cffi.requests", "asyncio", "concurrent.futures")
+
+
+def _archive_listing(exe_path):
+    cmd = [
+        PYTHON_EXE, "-m", "PyInstaller.utils.cliutils.archive_viewer",
+        "-l", "-r", exe_path,
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"[verify] 无法调用 archive_viewer: {exc}")
+        return None
+    if proc.returncode != 0:
+        print(f"[verify] archive_viewer 退出码 {proc.returncode}: {proc.stderr.strip()[-400:]}")
+        return None
+    return proc.stdout
+
+
+def _binary_assets_ok(app_dir):
+    internal = os.path.join(app_dir, "_internal")
+    ext = os.path.join(internal, "curl_cffi", "_wrapper.pyd")
+    libs_dir = os.path.join(internal, "curl_cffi.libs")
+    if not os.path.isfile(ext):
+        return False, "缺少 curl_cffi/_wrapper.pyd"
+    if not os.path.isdir(libs_dir):
+        return False, "缺少 curl_cffi.libs 目录"
+    dlls = [f for f in os.listdir(libs_dir) if f.lower().endswith(".dll")]
+    if not dlls:
+        return False, "curl_cffi.libs 中没有 libcurl DLL"
+    return True, ", ".join(dlls)
+
+
+def verify_enhanced_builds():
+    ok = True
+    for name in ENHANCED_APPS:
+        app_dir = os.path.join(DIST_DIR, name)
+        exe_path = os.path.join(app_dir, f"{name}.exe")
+        if not os.path.isfile(exe_path):
+            print(f"[verify] {name}: 未找到 {exe_path}")
+            ok = False
+            continue
+
+        listing = _archive_listing(exe_path)
+        if listing is None:
+            print(f"[verify] {name}: 跳过模块清单校验（无法读取归档）")
+            continue
+
+        found = set()
+        for line in listing.splitlines():
+            parts = line.rsplit("'", 2)
+            if len(parts) >= 3:
+                found.add(parts[-2].strip())
+
+        missing = [m for m in ENHANCED_REQUIRED_MODULES if m not in found]
+        assets_ok, assets_msg = _binary_assets_ok(app_dir)
+        if missing or not assets_ok:
+            problems = []
+            if missing:
+                problems.append("缺少模块: " + ", ".join(missing))
+            if not assets_ok:
+                problems.append(assets_msg)
+            print(f"[verify] {name}: 增强模式不可用 -> {'; '.join(problems)}")
+            ok = False
+        else:
+            print(f"[verify] {name}: 增强模式依赖完整（模块 + {assets_msg}）")
+    return ok
 
 
 SOURCE_FILES = [
@@ -383,6 +464,13 @@ def main():
     if all_ok:
         print("全部打包成功!")
         print(f"已放置到: {DIST_DIR}")
+        print("=" * 60)
+        print("校验增强模式依赖...")
+        if not verify_enhanced_builds():
+            print("增强模式校验未通过, 已放弃本次产物。")
+            all_ok = False
+
+    if all_ok:
         print("=" * 60)
         print("裁剪无用文件...")
         prune_all()
