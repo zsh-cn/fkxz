@@ -45,7 +45,7 @@ EXCLUDE_MODULES = (
     "smtplib", "imaplib", "poplib", "ftplib", "nntplib", "mailbox",
     "multiprocessing", "concurrent",
     "statistics", "fractions", "decimal", "_pydecimal", "_decimal",
-    "csv", "zoneinfo", "gettext", "difflib", "pickle",
+    "zoneinfo", "gettext", "difflib", "pickle",
     "compression", "bz2", "lzma", "tarfile", "xml",
 )
 ENHANCED_REQUIRED_MODULES = (
@@ -53,6 +53,7 @@ ENHANCED_REQUIRED_MODULES = (
     "curl_cffi.requests",
     "asyncio",
     "concurrent.futures",
+    "csv",
 )
 
 
