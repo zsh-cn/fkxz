@@ -1,0 +1,142 @@
+name: Build and publish release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Read version from config.py
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Read and validate application version
+        id: version
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import re
+          from config import APP_VERSION
+
+          if not re.fullmatch(
+              r"[0-9]+(?:\.[0-9]+)*(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?",
+              APP_VERSION,
+          ):
+              raise SystemExit(f"Invalid APP_VERSION in config.py: {APP_VERSION!r}")
+
+          print(f"version={APP_VERSION}")
+          print(f"tag=v{APP_VERSION}")
+          print(f"prerelease={'true' if '-' in APP_VERSION else 'false'}")
+          PY
+
+  build:
+    name: Build Windows x64 applications
+    runs-on: windows-latest
+    needs: prepare
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build dependencies
+        run: python -m pip install --upgrade pip pyinstaller -r requirements.txt
+
+      - name: Build applications
+        run: python dabao.py --skip-source
+
+      - name: Upload application archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: applications-windows-x64
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  sync-docs:
+    name: Sync docs branch
+    runs-on: ubuntu-24.04
+    needs: [prepare, build]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+
+      - uses: actions/checkout@v4
+        with:
+          ref: docs
+          path: docs
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Create source archive
+        run: python source/dabao.py --source-only --dist-dir source/dist
+
+      - name: Update docs site
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          mkdir -p docs/wjxz
+          cp -R source/web/. docs/wjxz/
+          cp source/dist/fkxz.zip docs/fkxz.zip
+          git -C docs config user.name "github-actions[bot]"
+          git -C docs config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C docs add fkxz.zip wjxz/
+          if git -C docs diff --cached --quiet; then
+            echo "Docs branch is already up to date."
+          else
+            git -C docs commit -m "Sync docs for v${VERSION}"
+            git -C docs push origin HEAD:docs
+          fi
+
+      - name: Upload source archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-archive
+          path: source/dist/fkxz.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish GitHub release
+    runs-on: ubuntu-24.04
+    needs: [prepare, build, sync-docs]
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          args=(gh release create "$TAG_NAME" release-assets/*.zip --title "$TAG_NAME" --generate-notes --target "$TARGET_SHA")
+          if [[ "$PRERELEASE" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+          "${args[@]}"
