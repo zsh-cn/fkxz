@@ -135,7 +135,7 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
-          args=(gh release create "$TAG_NAME" release-assets/*.zip --title "$TAG_NAME" --generate-notes --target "$TARGET_SHA")
+          args=(gh release create "$TAG_NAME" release-assets/*.zip --repo "$GITHUB_REPOSITORY" --title "$TAG_NAME" --generate-notes --target "$TARGET_SHA")
           if [[ "$PRERELEASE" == "true" ]]; then
             args+=(--prerelease)
           fi
