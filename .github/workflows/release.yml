@@ -136,7 +136,10 @@ jobs:
           mkdir -p docs/dist docs/wjxz
           cp -R source/web/. docs/wjxz/
           cp source/dist/fkxz.zip docs/dist/
-          cp build-artifacts/*.zip docs/dist/
+          rm -f docs/dist/wjfk-windows-x64.zip docs/dist/wjfkxz-windows-x64.zip docs/dist/wjxz-windows-x64.zip
+          cp build-artifacts/wjfk-windows-x64.zip docs/dist/wjfk.zip
+          cp build-artifacts/wjfkxz-windows-x64.zip docs/dist/wjfkxz.zip
+          cp build-artifacts/wjxz-windows-x64.zip docs/dist/wjxz.zip
           rm -f docs/fkxz.zip docs/wjfk-windows-x64.zip docs/wjxz-windows-x64.zip docs/wjfkxz-windows-x64.zip
           git -C docs config user.name "github-actions[bot]"
           git -C docs config user.email "41898282+github-actions[bot]@users.noreply.github.com"
