@@ -135,16 +135,17 @@ jobs:
         run: |
           mkdir -p docs/dist docs/wjxz
           cp -R source/web/. docs/wjxz/
-          cp source/dist/fkxz.zip docs/dist/
+          cp source/dist/fkxz.zip docs/fkxz.zip
+          rm -f docs/dist/fkxz.zip
           rm -f docs/dist/wjfk-windows-x64.zip docs/dist/wjfkxz-windows-x64.zip docs/dist/wjxz-windows-x64.zip
           cp build-artifacts/wjfk-windows-x64.zip docs/dist/wjfk.zip
           cp build-artifacts/wjfkxz-windows-x64.zip docs/dist/wjfkxz.zip
           cp build-artifacts/wjxz-windows-x64.zip docs/dist/wjxz.zip
-          rm -f docs/fkxz.zip docs/wjfk-windows-x64.zip docs/wjxz-windows-x64.zip docs/wjfkxz-windows-x64.zip
+          rm -f docs/wjfk-windows-x64.zip docs/wjxz-windows-x64.zip docs/wjfkxz-windows-x64.zip
           git -C docs config user.name "github-actions[bot]"
           git -C docs config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C docs add -A -- dist wjxz
-          for archive in fkxz.zip wjfk-windows-x64.zip wjxz-windows-x64.zip wjfkxz-windows-x64.zip; do
+          git -C docs add -A -- fkxz.zip dist wjxz
+          for archive in wjfk-windows-x64.zip wjxz-windows-x64.zip wjfkxz-windows-x64.zip; do
             if git -C docs ls-files --error-unmatch "$archive" >/dev/null 2>&1; then
               git -C docs add -u -- "$archive"
             fi
