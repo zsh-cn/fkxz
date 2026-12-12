@@ -87,6 +87,12 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Download application archives
+        uses: actions/download-artifact@v4
+        with:
+          name: applications-windows-x64
+          path: build-artifacts
+
       - name: Create source archive
         run: python source/dabao.py --source-only --dist-dir source/dist
 
@@ -97,23 +103,16 @@ jobs:
           mkdir -p docs/wjxz
           cp -R source/web/. docs/wjxz/
           cp source/dist/fkxz.zip docs/fkxz.zip
+          cp build-artifacts/*.zip docs/
           git -C docs config user.name "github-actions[bot]"
           git -C docs config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C docs add fkxz.zip wjxz/
+          git -C docs add '*.zip' wjxz/
           if git -C docs diff --cached --quiet; then
             echo "Docs branch is already up to date."
           else
             git -C docs commit -m "Sync docs for v${VERSION}"
             git -C docs push origin HEAD:docs
           fi
-
-      - name: Upload source archive
-        uses: actions/upload-artifact@v4
-        with:
-          name: source-archive
-          path: source/dist/fkxz.zip
-          if-no-files-found: error
-          retention-days: 7
 
   release:
     name: Publish GitHub release
@@ -125,8 +124,8 @@ jobs:
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
+          name: applications-windows-x64
           path: release-assets
-          merge-multiple: true
 
       - name: Create GitHub release
         env:
