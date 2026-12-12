@@ -281,7 +281,7 @@ fkxz/
 | Python | 3.8 及以上                                  |
 | 必需依赖   | `requests`、`tkinter`（标准库）                |
 | 可选依赖   | `curl_cffi`，用于增强模式；未安装时自动使用标准请求方式        |
-| 操作系统   | Windows x64                                |
+| 操作系统   | Windows、Linux、macOS（拖放文件、任务栏进度仅 Windows） |
 
 ```bash
 pip install -r requirements.txt
@@ -292,15 +292,25 @@ pip install -r requirements.txt
 ## 打包
 
 ```bash
-pip install -r requirements.txt pyinstaller
-python dabao.py
+pip install pyinstaller
+pip install -r requirements.txt
 ```
 
-脚本仅支持在 Windows x64 上运行，会分别构建 `wjfk`、`wjxz`、`wjfkxz`，将每个程序目录压缩为 ZIP，并生成源码包 `dist/fkxz.zip`。
+```bash
+# 文件分块
+pyinstaller --onefile --windowed --name wjfk --distpath dist \
+  --icon icon/wjfk.ico --add-data "icon;icon" wjfk.py
 
-先将新的 `APP_VERSION` 提交到 `config.py`，然后在 GitHub Actions 页面手动运行 **Build and publish release**。工作流从所选分支的 `config.py` 读取版本号，并以 `v<APP_VERSION>` 创建 Release（例如 `APP_VERSION = "4.2.2"` 会生成 `v4.2.2`）；含连字符的版本会作为预发布版本。Release 中包含 Windows x64 的 `wjfk`、`wjxz`、`wjfkxz` ZIP，以及源码包 `fkxz.zip`。
+# 聚合程序
+pyinstaller --onefile --windowed --name wjfkxz --distpath dist \
+  --icon icon/wjfkxz.ico --add-data "icon;icon" main.py
 
-手动运行成功后，GitHub Actions 会将 `web/` 内容更新到 `docs/wjxz/`，并把源码包更新为 `docs/fkxz.zip`。打包需要 `curl_cffi`，使文件下载和聚合程序的增强模式在发布版本中可用。
+# 文件下载
+pyinstaller --onefile --windowed --name wjxz --distpath dist \
+  --icon icon/wjxz.ico --add-data "icon;icon" --hidden-import curl_cffi wjxz.py
+```
+
+产物输出至 `dist/`。图标目录需随程序一同打包，否则运行时无法加载窗口与任务栏图标；文件下载程序需显式包含 `curl_cffi`，否则增强模式在打包后不可用。`build/` 目录与 `.spec` 文件可删除。
 
 ## 反馈
 
