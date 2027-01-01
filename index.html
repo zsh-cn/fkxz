@@ -144,6 +144,15 @@
             </div>
             <div class="feature-card">
                 <span class="icon-tile" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4.5" width="16" height="11" rx="1.8"/><path d="M8 19h8"/><path d="M12 15.5V19"/><path d="M9.5 10l2.5 2 2.5-2"/></svg>
+                </span>
+                <div>
+                    <h3>系统托盘</h3>
+                    <p>关闭窗口可弹出「关闭程序 / 最小化到托盘」选择（支持下次不再提示）；最小化到托盘后任务在后台继续，退出程序时如有任务运行会先确认。</p>
+                </div>
+            </div>
+            <div class="feature-card">
+                <span class="icon-tile" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.4 2.4 3.7 5.3 3.7 8.5S14.4 18.1 12 20.5c-2.4-2.4-3.7-5.3-3.7-8.5S9.6 5.9 12 3.5z"/></svg>
                 </span>
                 <div>
@@ -214,7 +223,7 @@
                         </a>
                         <a href="https://github.com/zsh-cn/fkxz/releases/latest" target="_blank" rel="noopener" class="btn btn-outline">最新 Release</a>
                     </div>
-                    <p class="note">wjfkxz.exe 为聚合程序，wjfk.exe 与 wjxz.exe 为独立程序，按需选择其一即可；设置项与窗口位置等偏好保存在程序所在目录的 settings.json。</p>
+                    <p class="note">wjfkxz.exe 为聚合程序，wjfk.exe 与 wjxz.exe 为独立程序，按需选择其一即可；设置项与窗口位置等偏好保存在程序所在目录的 settings.json。点击关闭按钮默认弹出「关闭程序 / 最小化到托盘」选择，可在「设置 → 界面」中调整默认行为。</p>
                 </div>
             </div>
         </div>
@@ -234,7 +243,7 @@
                 <p>一个聚合入口，集成文件分块与文件下载两大功能，侧边栏一键切换。</p>
                 <ul>
                     <li><strong>wjfkxz.exe</strong>：单个窗口完成分块与下载</li>
-                    <li>切换功能后保留各自状态，关闭窗口统一结束任务</li>
+                    <li>切换功能后保留各自状态，支持最小化到系统托盘</li>
                     <li>四档校验方式，失败分片自动重试</li>
                     <li>断点续传与并发数量可调</li>
                 </ul>
