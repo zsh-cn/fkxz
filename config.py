@@ -1,7 +1,7 @@
 from collections import namedtuple
 
 APP_NAME = "文件分块下载"
-APP_VERSION = "v4.3.0"
+APP_VERSION = "4.3.0"
 APP_LICENSE = "MPL-2.0"
 APP_HOMEPAGE = "https://fkxz.zhshh.cn"
 APP_REPO_URL = "https://github.com/zsh-cn/fkxz"
