@@ -1,7 +1,7 @@
 from collections import namedtuple
 
 APP_NAME = "文件分块下载"
-APP_VERSION = "4.2.2"
+APP_VERSION = "v4.3.0"
 APP_LICENSE = "MPL-2.0"
 APP_HOMEPAGE = "https://fkxz.zhshh.cn"
 APP_REPO_URL = "https://github.com/zsh-cn/fkxz"
@@ -95,6 +95,16 @@ THEME_PREFERENCE = ("vista", "xpnative", "winnative", "clam", "alt", "default", 
 
 DEFAULT_OPEN_FOLDER = True
 DEFAULT_KEEP_CHUNKS = False
+
+CLOSE_ACTION_ASK = "ask"
+CLOSE_ACTION_EXIT = "exit"
+CLOSE_ACTION_TRAY = "minimize"
+DEFAULT_CLOSE_ACTION = CLOSE_ACTION_ASK
+CLOSE_ACTION_OPTIONS = (
+    ("每次询问", CLOSE_ACTION_ASK),
+    ("退出程序", CLOSE_ACTION_EXIT),
+    ("最小化到托盘", CLOSE_ACTION_TRAY),
+)
 
 SIDEBAR_BG = "#f4f5f7"
 SIDEBAR_WIDTH = 200

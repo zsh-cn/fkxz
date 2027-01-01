@@ -45,6 +45,12 @@ class MainApp:
                                config.MAIN_WINDOW_SIZE)
 
         self._set_icon()
+        self._tray = utils.TrayController(
+            self.root, self.settings, self.quit_app,
+            icon_ico='wjfkxz.ico', tooltip=config.APP_NAME,
+            geometry_key='main_geometry',
+            on_settings=lambda: utils.open_settings_dialog(self.root),
+            task_checker=self._has_running_tasks)
         utils.install_about_menu(self.root, config.APP_NAME)
 
         self.current_host = None
@@ -177,10 +183,23 @@ class MainApp:
         if callable(handler):
             handler(payload)
 
+    def _has_running_tasks(self):
+        for _host, app in getattr(self, 'module_cache', {}).values():
+            checker = getattr(app, 'is_task_running', None)
+            if callable(checker) and checker():
+                return True
+        return False
+
     def on_close(self):
         if getattr(self, "_closing", False):
             return
+        self._tray.handle_close()
+
+    def quit_app(self):
+        if getattr(self, "_closing", False):
+            return
         self._closing = True
+        self._tray.dispose()
         utils.save_geometry(self.root, self.settings, 'main_geometry')
         for _host, app in self.module_cache.values():
             closer = getattr(app, "close", None)

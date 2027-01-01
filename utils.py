@@ -11,6 +11,7 @@ import threading
 import time
 import tkinter as tk
 import traceback
+from ctypes import wintypes
 import uuid
 import webbrowser
 from collections import deque
@@ -1828,6 +1829,8 @@ def parse_geometry(text):
 
 def save_geometry(window, settings, key):
     try:
+        if window.state() in ('withdrawn', 'iconic'):
+            return
         geometry = window.winfo_geometry()
     except tk.TclError:
         return
@@ -1871,6 +1874,7 @@ class SettingsDialog(tk.Toplevel):
         self._vars = {}
         self._theme_choices = []
         self._theme_var = tk.StringVar()
+        self._close_action_var = tk.StringVar()
 
         self._build_widgets()
         self._load_values()
@@ -1925,6 +1929,18 @@ class SettingsDialog(tk.Toplevel):
                   foreground=config.TEXT_SECONDARY).grid(
             row=0, column=2, sticky=tk.W, pady=4)
 
+        ttk.Label(ui_frame, text="点击关闭按钮:").grid(
+            row=1, column=0, sticky=tk.E, pady=4)
+        self.close_action_combo = ttk.Combobox(
+            ui_frame, state="readonly", width=14,
+            values=[label for label, _value in config.CLOSE_ACTION_OPTIONS],
+            textvariable=self._close_action_var)
+        self.close_action_combo.grid(
+            row=1, column=1, sticky=tk.W, padx=(10, 10), pady=4)
+        ttk.Label(ui_frame, text="每次询问时弹出选择；托盘图标单击可恢复",
+                  foreground=config.TEXT_SECONDARY).grid(
+            row=1, column=2, sticky=tk.W, pady=4)
+
         if self.show_network:
             ttk.Label(outer, text="网络参数在每次新建任务时生效，不影响正在进行的任务。",
                       foreground=config.TEXT_SECONDARY).pack(anchor=tk.W, pady=(12, 0))
@@ -1950,6 +1966,15 @@ class SettingsDialog(tk.Toplevel):
 
         saved_theme = self.settings.get('ttk_theme', config.THEME_AUTO)
         self._theme_var.set(self._theme_value(saved_theme))
+        saved_close = self.settings.get('close_action', config.DEFAULT_CLOSE_ACTION)
+        self._close_action_var.set(self._close_action_label(saved_close))
+
+    @staticmethod
+    def _close_action_label(value):
+        for label, option_value in config.CLOSE_ACTION_OPTIONS:
+            if option_value == value:
+                return label
+        return config.CLOSE_ACTION_OPTIONS[0][0]
 
     def _theme_value(self, value):
         return value if value in self._theme_choices else config.THEME_AUTO
@@ -1963,6 +1988,7 @@ class SettingsDialog(tk.Toplevel):
             for spec in config.NETWORK_SETTING_SPECS:
                 self._vars[spec.key].set(str(spec.default))
         self._theme_var.set(config.THEME_AUTO)
+        self._close_action_var.set(self._close_action_label(config.DEFAULT_CLOSE_ACTION))
 
     def _collect_values(self):
         values = {}
@@ -1993,6 +2019,11 @@ class SettingsDialog(tk.Toplevel):
             self.settings.set(key, value)
         theme = self._selected_theme()
         self.settings.set('ttk_theme', theme)
+        close_label = self._close_action_var.get()
+        for label, option_value in config.CLOSE_ACTION_OPTIONS:
+            if label == close_label:
+                self.settings.set('close_action', option_value)
+                break
 
         if self.show_network:
             apply_network_settings(self.settings)
@@ -2019,6 +2050,691 @@ def open_settings_dialog(window, settings=None, show_network=True):
     except tk.TclError:
         pass
     return dialog
+
+
+class CloseChoiceDialog(tk.Toplevel):
+    def __init__(self, master, tasks_running=False):
+        super().__init__(master)
+        self.title("关闭窗口")
+        self.resizable(False, False)
+        self.transient(master)
+        self.result = None
+        self.dont_ask = False
+        self._dont_ask_var = tk.BooleanVar(value=False)
+
+        outer = ttk.Frame(self, padding="20")
+        outer.pack(fill=tk.BOTH, expand=True)
+
+        ttk.Label(outer, text="您希望关闭窗口，还是退出程序？",
+                  font=(config.FONT_FAMILY, 11, 'bold')).pack(anchor=tk.W)
+
+        if tasks_running:
+            ttk.Label(
+                outer,
+                text="注意：当前有正在执行的任务，退出程序将中断任务；最小化到托盘可在后台继续执行。",
+                foreground=config.TEXT_ERROR, wraplength=420,
+                justify=tk.LEFT).pack(anchor=tk.W, pady=(10, 0))
+
+        check_row = ttk.Frame(outer)
+        check_row.pack(fill=tk.X, pady=(14, 0))
+        ttk.Checkbutton(check_row, text="下次不再提示",
+                        variable=self._dont_ask_var).pack(side=tk.LEFT)
+        ttk.Label(check_row, text="（可在「设置」中修改）",
+                  foreground=config.TEXT_SECONDARY).pack(side=tk.LEFT)
+
+        buttons = ttk.Frame(outer)
+        buttons.pack(fill=tk.X, pady=(16, 0))
+        ttk.Button(buttons, text="最小化到托盘", width=15,
+                   command=lambda: self._choose(config.CLOSE_ACTION_TRAY)).pack(side=tk.LEFT)
+        ttk.Button(buttons, text="取消", width=8,
+                   command=self._cancel).pack(side=tk.RIGHT)
+        ttk.Button(buttons, text="关闭程序", width=12,
+                   command=lambda: self._choose(config.CLOSE_ACTION_EXIT)).pack(
+            side=tk.RIGHT, padx=(0, 8))
+
+        self.protocol("WM_DELETE_WINDOW", self._cancel)
+        self.bind("<Escape>", lambda _event: self._cancel())
+        center_dialog(self, master, min_width=440)
+        try:
+            self.grab_set()
+            self.focus_set()
+        except tk.TclError:
+            pass
+
+    def _choose(self, action):
+        self.result = action
+        self.dont_ask = bool(self._dont_ask_var.get())
+        self.destroy()
+
+    def _cancel(self):
+        self.result = None
+        self.dont_ask = False
+        self.destroy()
+
+
+def ask_close_choice(master, tasks_running=False):
+    dialog = CloseChoiceDialog(master, tasks_running=tasks_running)
+    try:
+        master.wait_window(dialog)
+    except tk.TclError:
+        pass
+    return dialog.result, dialog.dont_ask
+
+
+_TRAY_CALLBACK_MSG = 0x0400 + 100
+_WM_TRAY_BALLOON = 0x0400 + 102
+
+_NIM_ADD = 0
+_NIM_MODIFY = 1
+_NIM_DELETE = 2
+_NIF_MESSAGE = 0x00000001
+_NIF_ICON = 0x00000002
+_NIF_TIP = 0x00000004
+_NIF_INFO = 0x00000010
+_NIIF_INFO = 0x00000001
+
+_IMAGE_ICON = 1
+_LR_LOADFROMFILE = 0x00000010
+_SM_CXSMICON = 49
+_SM_CYSMICON = 50
+
+_WM_NULL = 0x0000
+_WM_CLOSE = 0x0010
+_WM_DESTROY = 0x0002
+_WM_QUIT = 0x0012
+_WM_LBUTTONUP = 0x0202
+_WM_RBUTTONUP = 0x0205
+
+_MF_STRING = 0x0000
+_MF_SEPARATOR = 0x0800
+_TPM_RETURNCMD = 0x0100
+_TPM_NONOTIFY = 0x0080
+_TPM_RIGHTBUTTON = 0x0002
+
+_TRAY_CMD_SHOW = 1001
+_TRAY_CMD_SETTINGS = 1002
+_TRAY_CMD_QUIT = 1003
+
+_LRESULT = ctypes.c_ssize_t
+_WNDPROC = ctypes.WINFUNCTYPE(
+    _LRESULT, ctypes.c_void_p, ctypes.c_uint,
+    ctypes.c_size_t, ctypes.c_ssize_t)
+
+
+class _WNDCLASSW(ctypes.Structure):
+    _fields_ = [
+        ('style', wintypes.UINT),
+        ('lpfnWndProc', ctypes.c_void_p),
+        ('cbClsExtra', ctypes.c_int),
+        ('cbWndExtra', ctypes.c_int),
+        ('hInstance', ctypes.c_void_p),
+        ('hIcon', ctypes.c_void_p),
+        ('hCursor', ctypes.c_void_p),
+        ('hbrBackground', ctypes.c_void_p),
+        ('lpszMenuName', wintypes.LPCWSTR),
+        ('lpszClassName', wintypes.LPCWSTR),
+    ]
+
+
+class _TRAY_POINT(ctypes.Structure):
+    _fields_ = [('x', ctypes.c_long), ('y', ctypes.c_long)]
+
+
+class _TRAY_MSG(ctypes.Structure):
+    _fields_ = [
+        ('hwnd', ctypes.c_void_p),
+        ('message', wintypes.UINT),
+        ('wParam', ctypes.c_size_t),
+        ('lParam', ctypes.c_ssize_t),
+        ('time', wintypes.UINT),
+        ('pt', _TRAY_POINT),
+        ('lPrivate', wintypes.UINT),
+    ]
+
+
+class _NOTIFYICONDATAW(ctypes.Structure):
+    _fields_ = [
+        ('cbSize', wintypes.DWORD),
+        ('hWnd', ctypes.c_void_p),
+        ('uID', wintypes.UINT),
+        ('uFlags', wintypes.UINT),
+        ('uCallbackMessage', wintypes.UINT),
+        ('hIcon', ctypes.c_void_p),
+        ('szTip', wintypes.WCHAR * 128),
+        ('dwState', wintypes.DWORD),
+        ('dwStateMask', wintypes.DWORD),
+        ('szInfo', wintypes.WCHAR * 256),
+        ('uTimeout', wintypes.UINT),
+        ('szInfoTitle', wintypes.WCHAR * 64),
+        ('dwInfoFlags', wintypes.DWORD),
+        ('guidItem', _GUID),
+        ('hBalloonIcon', ctypes.c_void_p),
+    ]
+
+
+class _Win32TrayApi:
+    def __init__(self):
+        self.user32 = ctypes.WinDLL('user32', use_last_error=True)
+        self.shell32 = ctypes.WinDLL('shell32', use_last_error=True)
+        self.kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        u = self.user32
+
+        u.RegisterClassW.argtypes = [ctypes.POINTER(_WNDCLASSW)]
+        u.RegisterClassW.restype = wintypes.ATOM
+        u.UnregisterClassW.argtypes = [wintypes.LPCWSTR, ctypes.c_void_p]
+        u.UnregisterClassW.restype = wintypes.BOOL
+        u.CreateWindowExW.argtypes = [
+            wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ]
+        u.CreateWindowExW.restype = ctypes.c_void_p
+        u.DefWindowProcW.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+        u.DefWindowProcW.restype = _LRESULT
+        u.DestroyWindow.argtypes = [ctypes.c_void_p]
+        u.DestroyWindow.restype = wintypes.BOOL
+        u.PostMessageW.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+        u.PostMessageW.restype = wintypes.BOOL
+        u.GetMessageW.argtypes = [
+            ctypes.POINTER(_TRAY_MSG), ctypes.c_void_p, wintypes.UINT, wintypes.UINT]
+        u.GetMessageW.restype = ctypes.c_int
+        u.TranslateMessage.argtypes = [ctypes.POINTER(_TRAY_MSG)]
+        u.TranslateMessage.restype = wintypes.BOOL
+        u.DispatchMessageW.argtypes = [ctypes.POINTER(_TRAY_MSG)]
+        u.DispatchMessageW.restype = _LRESULT
+        u.PostQuitMessage.argtypes = [ctypes.c_int]
+        u.PostQuitMessage.restype = None
+        u.LoadImageW.argtypes = [
+            ctypes.c_void_p, wintypes.LPCWSTR, wintypes.UINT,
+            ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        u.LoadImageW.restype = ctypes.c_void_p
+        u.DestroyIcon.argtypes = [ctypes.c_void_p]
+        u.DestroyIcon.restype = wintypes.BOOL
+        u.GetSystemMetrics.argtypes = [ctypes.c_int]
+        u.GetSystemMetrics.restype = ctypes.c_int
+        u.CreatePopupMenu.argtypes = []
+        u.CreatePopupMenu.restype = ctypes.c_void_p
+        u.AppendMenuW.argtypes = [
+            ctypes.c_void_p, wintypes.UINT, ctypes.c_size_t, wintypes.LPCWSTR]
+        u.AppendMenuW.restype = wintypes.BOOL
+        u.TrackPopupMenu.argtypes = [
+            ctypes.c_void_p, wintypes.UINT, ctypes.c_int, ctypes.c_int,
+            ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p]
+        u.TrackPopupMenu.restype = wintypes.UINT
+        u.DestroyMenu.argtypes = [ctypes.c_void_p]
+        u.DestroyMenu.restype = wintypes.BOOL
+        u.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+        u.SetForegroundWindow.restype = wintypes.BOOL
+        u.GetCursorPos.argtypes = [ctypes.POINTER(_TRAY_POINT)]
+        u.GetCursorPos.restype = wintypes.BOOL
+        u.RegisterWindowMessageW.argtypes = [wintypes.LPCWSTR]
+        u.RegisterWindowMessageW.restype = wintypes.UINT
+
+        self.shell32.Shell_NotifyIconW.argtypes = [
+            wintypes.DWORD, ctypes.POINTER(_NOTIFYICONDATAW)]
+        self.shell32.Shell_NotifyIconW.restype = wintypes.BOOL
+        self.shell32.ExtractIconExW.argtypes = [
+            wintypes.LPCWSTR, ctypes.c_int,
+            ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+            wintypes.UINT]
+        self.shell32.ExtractIconExW.restype = wintypes.UINT
+
+        self.kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+        self.kernel32.GetModuleHandleW.restype = ctypes.c_void_p
+
+
+class _Win32TrayIcon:
+    def __init__(self, tooltip, icon_ico, on_restore, on_quit, on_settings=None):
+        self.tooltip = (tooltip or '')[:127]
+        self.icon_ico = icon_ico
+        self.on_restore = on_restore
+        self.on_quit = on_quit
+        self.on_settings = on_settings
+
+        self._api = None
+        self._thread = None
+        self._hwnd = None
+        self._hicon = None
+        self._hinst = None
+        self._wndproc = None
+        self._class_name = f"FkxzTrayWnd_{os.getpid()}_{id(self):x}"
+        self._taskbar_created_msg = 0
+        self._ready = threading.Event()
+        self._started_ok = False
+        self._icon_lock = threading.RLock()
+        self._icon_added = False
+        self._balloon = None
+        self._stopped = False
+
+    def start(self):
+        if sys.platform != 'win32' or self._stopped:
+            return False
+        if self._thread is not None and self._thread.is_alive():
+            return self._started_ok and self._icon_added
+        self._ready = threading.Event()
+        self._started_ok = False
+        self._thread = threading.Thread(
+            target=self._thread_main, name="system-tray", daemon=True)
+        self._thread.start()
+        self._ready.wait(timeout=5.0)
+        return bool(self._started_ok and self._icon_added)
+
+    def _make_nid(self, flags):
+        nid = _NOTIFYICONDATAW()
+        nid.cbSize = ctypes.sizeof(_NOTIFYICONDATAW)
+        nid.hWnd = self._hwnd
+        nid.uID = 1
+        nid.uFlags = flags
+        if flags & _NIF_MESSAGE:
+            nid.uCallbackMessage = _TRAY_CALLBACK_MSG
+        if flags & _NIF_ICON:
+            nid.hIcon = self._hicon
+        if flags & _NIF_TIP:
+            nid.szTip = self.tooltip
+        return nid
+
+    def _add_icon_locked(self):
+        if self._icon_added or not self._hwnd or not self._hicon:
+            return
+        with self._icon_lock:
+            if self._icon_added:
+                return
+            nid = self._make_nid(_NIF_MESSAGE | _NIF_ICON | _NIF_TIP)
+            if self._api.shell32.Shell_NotifyIconW(_NIM_ADD, ctypes.byref(nid)):
+                self._icon_added = True
+
+    def _delete_icon_locked(self):
+        with self._icon_lock:
+            if not self._icon_added:
+                return
+            nid = self._make_nid(0)
+            self._api.shell32.Shell_NotifyIconW(_NIM_DELETE, ctypes.byref(nid))
+            self._icon_added = False
+
+    def show_icon(self):
+        if sys.platform != 'win32' or self._stopped:
+            return False
+        if self._thread is None or not self._thread.is_alive():
+            if not self.start():
+                return False
+        self._add_icon_locked()
+        return self._icon_added
+
+    def hide_icon(self):
+        if sys.platform != 'win32':
+            return
+        self._delete_icon_locked()
+
+    def show_balloon(self, title, text):
+        if sys.platform != 'win32' or self._stopped or not self._hwnd:
+            return
+        self._balloon = (str(title)[:63], str(text)[:255])
+        self._api.user32.PostMessageW(self._hwnd, _WM_TRAY_BALLOON, 0, 0)
+
+    def _load_hicon(self):
+        u = self._api.user32
+        icon_path = resolve_icon_path(self.icon_ico)
+        hicon = None
+        if os.path.isfile(icon_path):
+            cx = max(16, u.GetSystemMetrics(_SM_CXSMICON))
+            cy = max(16, u.GetSystemMetrics(_SM_CYSMICON))
+            hicon = u.LoadImageW(
+                None, icon_path, _IMAGE_ICON, cx, cy, _LR_LOADFROMFILE)
+        if hicon:
+            return int(hicon)
+
+        exe_path = sys.executable if sys.executable else ''
+        if exe_path:
+            h_large, h_small = ctypes.c_void_p(), ctypes.c_void_p()
+            count = self._api.shell32.ExtractIconExW(
+                exe_path, 0, ctypes.byref(h_large), ctypes.byref(h_small), 1)
+            if count:
+                chosen = h_large.value or h_small.value
+                other = h_small.value if chosen == h_large.value else h_large.value
+                if other:
+                    u.DestroyIcon(other)
+                return int(chosen)
+        return None
+
+    def _thread_main(self):
+        try:
+            api = _Win32TrayApi()
+            self._api = api
+            u = api.user32
+            self._hinst = api.kernel32.GetModuleHandleW(None)
+            self._taskbar_created_msg = u.RegisterWindowMessageW("TaskbarCreated")
+
+            self._wndproc = _WNDPROC(self._wnd_proc)
+            wc = _WNDCLASSW()
+            wc.lpfnWndProc = ctypes.cast(self._wndproc, ctypes.c_void_p)
+            wc.hInstance = self._hinst
+            wc.lpszClassName = self._class_name
+            atom = u.RegisterClassW(ctypes.byref(wc))
+            if not atom:
+                self._ready.set()
+                return
+
+            hwnd = u.CreateWindowExW(
+                0, self._class_name, "fkxz-tray", 0,
+                0, 0, 0, 0, None, None, self._hinst, None)
+            if not hwnd:
+                u.UnregisterClassW(self._class_name, self._hinst)
+                self._ready.set()
+                return
+            self._hwnd = int(hwnd)
+            self._hicon = self._load_hicon()
+            self._add_icon_locked()
+            self._started_ok = self._icon_added
+            self._ready.set()
+
+            if not self._started_ok:
+                u.DestroyWindow(hwnd)
+                u.UnregisterClassW(self._class_name, self._hinst)
+                self._cleanup_handles()
+                return
+
+            msg = _TRAY_MSG()
+            while True:
+                ret = u.GetMessageW(ctypes.byref(msg), None, 0, 0)
+                if ret <= 0:
+                    break
+                u.TranslateMessage(ctypes.byref(msg))
+                u.DispatchMessageW(ctypes.byref(msg))
+        except Exception:
+            self._ready.set()
+        finally:
+            if self._hwnd and self._api is not None:
+                u = self._api.user32
+                with self._icon_lock:
+                    self._delete_icon_locked()
+                try:
+                    u.DestroyWindow(self._hwnd)
+                except Exception:
+                    pass
+                u.UnregisterClassW(self._class_name, self._hinst)
+            self._cleanup_handles()
+            self._hwnd = None
+            self._icon_added = False
+
+    def _cleanup_handles(self):
+        if self._hicon and self._api is not None:
+            try:
+                self._api.user32.DestroyIcon(self._hicon)
+            except Exception:
+                pass
+        self._hicon = None
+
+    def _show_context_menu(self):
+        u = self._api.user32
+        hmenu = u.CreatePopupMenu()
+        if not hmenu:
+            return
+        try:
+            u.AppendMenuW(hmenu, _MF_STRING, _TRAY_CMD_SHOW, "显示主窗口")
+            if self.on_settings is not None:
+                u.AppendMenuW(hmenu, _MF_STRING, _TRAY_CMD_SETTINGS, "设置...")
+            u.AppendMenuW(hmenu, _MF_SEPARATOR, 0, None)
+            u.AppendMenuW(hmenu, _MF_STRING, _TRAY_CMD_QUIT, "退出程序")
+
+            pt = _TRAY_POINT()
+            u.GetCursorPos(ctypes.byref(pt))
+            u.SetForegroundWindow(self._hwnd)
+            cmd = u.TrackPopupMenu(
+                hmenu, _TPM_RETURNCMD | _TPM_NONOTIFY | _TPM_RIGHTBUTTON,
+                pt.x, pt.y, 0, self._hwnd, None)
+            u.PostMessageW(self._hwnd, _WM_NULL, 0, 0)
+        finally:
+            u.DestroyMenu(hmenu)
+
+        if cmd == _TRAY_CMD_SHOW and self.on_restore is not None:
+            self.on_restore()
+        elif cmd == _TRAY_CMD_SETTINGS and self.on_settings is not None:
+            self.on_settings()
+        elif cmd == _TRAY_CMD_QUIT and self.on_quit is not None:
+            self.on_quit()
+
+    def _wnd_proc(self, hwnd, msg, wparam, lparam):
+        u = self._api.user32 if self._api is not None else None
+        try:
+            if msg == _TRAY_CALLBACK_MSG:
+                if lparam == _WM_LBUTTONUP:
+                    if self.on_restore is not None:
+                        self.on_restore()
+                    return 0
+                if lparam == _WM_RBUTTONUP:
+                    self._show_context_menu()
+                    return 0
+            elif msg == _WM_TRAY_BALLOON:
+                data = self._balloon
+                self._balloon = None
+                if data and self._icon_added:
+                    nid = self._make_nid(
+                        _NIF_INFO | _NIF_ICON | _NIF_TIP | _NIF_MESSAGE)
+                    nid.szInfoTitle, nid.szInfo = data
+                    nid.dwInfoFlags = _NIIF_INFO
+                    nid.uTimeout = 5000
+                    self._api.shell32.Shell_NotifyIconW(
+                        _NIM_MODIFY, ctypes.byref(nid))
+                return 0
+            elif self._taskbar_created_msg and msg == self._taskbar_created_msg:
+                self._add_icon_locked()
+                return 0
+            elif msg == _WM_CLOSE:
+                self._delete_icon_locked()
+                u.DestroyWindow(hwnd)
+                return 0
+            elif msg == _WM_DESTROY:
+                self._delete_icon_locked()
+                u.PostQuitMessage(0)
+                return 0
+        except Exception:
+            pass
+        if u is None:
+            return 0
+        return u.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+    def stop(self):
+        self._stopped = True
+        if sys.platform != 'win32':
+            return
+        self._delete_icon_locked()
+        hwnd = self._hwnd
+        api = self._api
+        if hwnd and api is not None:
+            api.user32.PostMessageW(hwnd, _WM_CLOSE, 0, 0)
+        thread = self._thread
+        if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout=2.0)
+        self._thread = None
+
+
+class TrayController:
+    def __init__(self, root, settings, on_quit, icon_ico='wjfkxz.ico',
+                 tooltip=None, geometry_key=None, on_settings=None,
+                 task_checker=None):
+        self.root = root
+        self.settings = settings
+        self._on_quit = on_quit
+        self._task_checker = task_checker
+        self._icon_ico = icon_ico
+        self._tooltip = tooltip or config.APP_NAME
+        self._geometry_key = geometry_key
+        self._on_settings_cb = on_settings
+        self._tray = None
+        self._ui = None
+        self._in_tray = False
+        self._was_maximized = False
+        self._balloon_shown = False
+        self._disposed = False
+        try:
+            self.root._tray_controller = self
+        except (AttributeError, tk.TclError):
+            pass
+
+    @property
+    def supported(self):
+        return sys.platform == 'win32'
+
+    @property
+    def in_tray(self):
+        return self._in_tray
+
+    def _ensure_tray(self):
+        if self._tray is None:
+            self._ui = UiDispatcher(self.root, interval=50, idle_interval=200)
+            self._tray = _Win32TrayIcon(
+                self._tooltip, self._icon_ico,
+                on_restore=lambda: self._ui.call(self._restore_from_tray),
+                on_quit=lambda: self._ui.call(self._quit_from_tray),
+                on_settings=(
+                    lambda: self._ui.call(self._settings_from_tray)
+                    if self._on_settings_cb is not None else None),
+            )
+        return self._tray
+
+    def minimize_to_tray(self):
+        if self._disposed or sys.platform != 'win32':
+            return False
+        if self._in_tray:
+            return True
+
+        tray = self._ensure_tray()
+        if not tray.show_icon():
+            return False
+
+        if self._geometry_key:
+            save_geometry(self.root, self.settings, self._geometry_key)
+        try:
+            self._was_maximized = (self.root.state() == 'zoomed')
+            self.root.withdraw()
+        except tk.TclError:
+            tray.hide_icon()
+            return False
+
+        self._in_tray = True
+        if not self._balloon_shown and not self.settings.get('tray_tip_shown', False):
+            self._balloon_shown = True
+            self.settings.set('tray_tip_shown', True)
+            tray.show_balloon(
+                self._tooltip,
+                "已最小化到系统托盘，程序仍在后台运行，单击托盘图标可恢复窗口。")
+        return True
+
+    def _tasks_running(self):
+        if not callable(self._task_checker):
+            return False
+        try:
+            return bool(self._task_checker())
+        except Exception:
+            return False
+
+    def _minimize_or_iconify(self):
+        if self.minimize_to_tray():
+            return True
+        try:
+            self.root.iconify()
+        except tk.TclError:
+            return False
+        return True
+
+    def handle_close(self):
+        if self._disposed:
+            return False
+        action = self.settings.get('close_action', config.DEFAULT_CLOSE_ACTION)
+        valid_actions = (config.CLOSE_ACTION_ASK, config.CLOSE_ACTION_EXIT,
+                         config.CLOSE_ACTION_TRAY)
+        if action not in valid_actions:
+            action = config.DEFAULT_CLOSE_ACTION
+
+        if action == config.CLOSE_ACTION_TRAY:
+            self._minimize_or_iconify()
+            return True
+
+        if action == config.CLOSE_ACTION_EXIT:
+            self._request_quit()
+            return True
+
+        choice, dont_ask = ask_close_choice(
+            self.root, tasks_running=self._tasks_running())
+        if choice not in (config.CLOSE_ACTION_EXIT, config.CLOSE_ACTION_TRAY):
+            return True
+        if dont_ask:
+            self.settings.set('close_action', choice)
+        if choice == config.CLOSE_ACTION_TRAY:
+            self._minimize_or_iconify()
+        else:
+            self._request_quit()
+        return True
+
+    def _request_quit(self):
+        if self._disposed or not callable(self._on_quit):
+            return
+        if self._tasks_running():
+            try:
+                state = self.root.state()
+            except tk.TclError:
+                state = 'normal'
+            try:
+                confirmed = messagebox.askyesno(
+                    "确认退出程序",
+                    "当前有正在执行的任务，退出程序将中断任务。\n确定退出程序吗？",
+                    parent=None if state == 'withdrawn' else self.root)
+            except tk.TclError:
+                confirmed = True
+            if not confirmed:
+                return
+        self._on_quit()
+
+    def _restore_from_tray(self):
+        if self._disposed or not self._in_tray:
+            return
+        self._in_tray = False
+        if self._tray is not None:
+            self._tray.hide_icon()
+        try:
+            self.root.deiconify()
+            self.root.state('zoomed' if self._was_maximized else 'normal')
+            self.root.lift()
+            self.root.focus_force()
+        except tk.TclError:
+            return
+        if sys.platform == 'win32':
+            try:
+                user32 = ctypes.windll.user32
+                hwnd = toplevel_hwnd(self.root)
+                if hwnd:
+                    user32.SetForegroundWindow(ctypes.c_void_p(hwnd))
+                if not app_in_foreground():
+                    flash_taskbar(self.root, count=3)
+            except Exception:
+                pass
+
+    def _settings_from_tray(self):
+        self._restore_from_tray()
+        if self._on_settings_cb is not None and not self._disposed:
+            self._on_settings_cb()
+
+    def _quit_from_tray(self):
+        self._request_quit()
+
+    def dispose(self):
+        if self._disposed:
+            return
+        self._disposed = True
+        self._in_tray = False
+        if self._tray is not None:
+            self._tray.stop()
+            self._tray = None
+        if self._ui is not None:
+            self._ui.stop()
+            self._ui = None
+        try:
+            if getattr(self.root, '_tray_controller', None) is self:
+                delattr(self.root, '_tray_controller')
+        except (AttributeError, tk.TclError):
+            pass
 
 
 WM_DROPFILES = 0x0233

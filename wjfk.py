@@ -37,6 +37,15 @@ class FileSplitterApp:
             self.root, message="文件分块已完成，系统将在 {left} 秒后关机。",
             on_status=self.update_status)
 
+        self._tray = None
+        if isinstance(self.root, tk.Tk):
+            self._tray = utils.TrayController(
+                self.root, self.settings, self._quit,
+                icon_ico='wjfk.ico', tooltip="文件分块",
+                on_settings=lambda: utils.open_settings_dialog(
+                    self.root, show_network=False),
+                task_checker=self.is_task_running)
+
         self.create_widgets()
         utils.install_about_menu(self.root, "文件分块", show_network=False)
         self.taskbar = utils.TaskbarProgress(self.root)
@@ -553,7 +562,21 @@ class FileSplitterApp:
         self.ui.stop()
         self.taskbar.close()
 
+    def is_task_running(self):
+        return bool(self.split_thread and self.split_thread.is_alive())
+
     def on_close(self):
+        if self._closed:
+            return
+        tray = getattr(self, '_tray', None)
+        if tray is not None and tray.handle_close():
+            return
+        self._quit()
+
+    def _quit(self):
+        tray = getattr(self, '_tray', None)
+        if tray is not None:
+            tray.dispose()
         self.close()
         try:
             self.root.destroy()

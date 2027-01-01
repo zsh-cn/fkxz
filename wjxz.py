@@ -348,6 +348,14 @@ class FileDownloaderApp:
         self._status_base = None
         self._verifying_names = set()
 
+        self._tray = None
+        if isinstance(self.root, tk.Tk):
+            self._tray = utils.TrayController(
+                self.root, self.settings, self._quit,
+                icon_ico='wjxz.ico', tooltip="文件下载",
+                on_settings=lambda: utils.open_settings_dialog(self.root),
+                task_checker=self.is_task_running)
+
         self.create_widgets()
         utils.install_about_menu(self.root, "文件下载")
         self.taskbar = utils.TaskbarProgress(self.root)
@@ -1954,7 +1962,21 @@ class FileDownloaderApp:
         self.taskbar.close()
         self._sessions.close()
 
+    def is_task_running(self):
+        return self._download_in_progress()
+
     def on_close(self):
+        if self._closed:
+            return
+        tray = getattr(self, '_tray', None)
+        if tray is not None and tray.handle_close():
+            return
+        self._quit()
+
+    def _quit(self):
+        tray = getattr(self, '_tray', None)
+        if tray is not None:
+            tray.dispose()
         self.close()
         try:
             self.root.destroy()
